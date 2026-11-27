@@ -1,9 +1,8 @@
-const express = require('express');
-const { pool } = require('../db');
-const { authRequired } = require('../middleware/auth');
-const router = express.Router();
+// Controlador MVC: reglas HTTP, validaciones y respuestas del módulo dashboard.
+const { pool } = require('../modelos/conexion');
+const { authRequired } = require('./seguridad');
 
-router.get('/', authRequired, async (req, res) => {
+exports.get_root = async (req, res) => {
   if (req.user.rol === 'CLIENTE' && !req.user.id_cliente) {
     return res.json({ stats: { reservasPendientes: 0, pagosPorVerificar: 0, clientesActivos: 0, alertas: 0 }, recentReservations: [], recommendations: [] });
   }
@@ -43,9 +42,9 @@ router.get('/', authRequired, async (req, res) => {
     recentReservations: recentReservations.rows,
     recommendations: recommendations.rows,
   });
-});
+};
 
-router.get('/search', authRequired, async (req, res) => {
+exports.get_search = async (req, res) => {
   const q = `%${String(req.query.q || '').trim()}%`;
   if (q === '%%') return res.json({ clients: [], services: [], reservations: [] });
   const [clients, services, reservations] = await Promise.all([
@@ -58,6 +57,4 @@ router.get('/search', authRequired, async (req, res) => {
       : pool.query(`SELECT id_reserva,codigo,estado FROM reserva WHERE codigo ILIKE $1 LIMIT 5`, [q])
   ]);
   res.json({ clients: clients.rows, services: services.rows, reservations: reservations.rows });
-});
-
-module.exports = router;
+};

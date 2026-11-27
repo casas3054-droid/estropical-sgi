@@ -1,4 +1,4 @@
-const { pool } = require('../db');
+const { pool } = require('./conexion');
 
 async function audit(req, entidad, entidadId, accion, detalle = {}) {
   try {

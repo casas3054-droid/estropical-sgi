@@ -1,10 +1,9 @@
-const express = require('express');
-const { pool } = require('../db');
-const { authRequired, allowRoles } = require('../middleware/auth');
-const { audit } = require('../utils/audit');
-const router = express.Router();
+// Controlador MVC: reglas HTTP, validaciones y respuestas del módulo quotations.
+const { pool } = require('../modelos/conexion');
+const { authRequired, allowRoles } = require('./seguridad');
+const { audit } = require('../modelos/auditoria');
 
-router.get('/', authRequired, async (req,res) => {
+exports.get_root = async (req,res) => {
   if(req.user.rol==='CLIENTE' && !req.user.id_cliente) return res.json([]);
   const params=[]; let extra='';
   if(req.user.rol==='CLIENTE') { params.push(req.user.id_cliente); extra=`WHERE q.id_cliente=$1`; }
@@ -20,18 +19,18 @@ router.get('/', authRequired, async (req,res) => {
     GROUP BY q.id_cotizacion,c.id_cliente,c.nombre,u.nombre
     ORDER BY q.fecha DESC LIMIT 100`,params);
   res.json(rows);
-});
+};
 
-router.get('/:id', authRequired, async (req,res)=>{
+exports.get_id = async (req,res)=>{
   const {rows}=await pool.query(`SELECT q.*,c.nombre AS cliente,u.nombre AS agente FROM cotizacion q JOIN cliente c USING(id_cliente) JOIN usuario u ON u.id_usuario=q.id_agente WHERE q.id_cotizacion=$1`,[req.params.id]);
   if(!rows[0]) return res.status(404).json({error:'Cotización no encontrada.'});
   if(req.user.rol==='CLIENTE' && rows[0].id_cliente!==req.user.id_cliente) return res.status(403).json({error:'Acceso denegado.'});
   const det=await pool.query(`SELECT d.*,s.nombre AS servicio,s.tipo,s.destino FROM cotizacion_det d JOIN servicio s USING(id_servicio) WHERE d.id_cotizacion=$1`,[req.params.id]);
   const it=await pool.query(`SELECT * FROM itinerario WHERE id_cotizacion=$1`,[req.params.id]);
   res.json({...rows[0],detalles:det.rows,itinerario:it.rows[0]||null});
-});
+};
 
-router.post('/', authRequired, allowRoles('ADMIN','AGENTE'), async (req,res)=>{
+exports.post_root = async (req,res)=>{
   const {id_cliente,items,observaciones,estado='BORRADOR',fecha_inicio,fecha_fin,detalle_itinerario}=req.body;
   if(!id_cliente||!Array.isArray(items)||items.length===0) return res.status(400).json({error:'Cliente e items son obligatorios.'});
   const c=await pool.connect();
@@ -54,14 +53,13 @@ router.post('/', authRequired, allowRoles('ADMIN','AGENTE'), async (req,res)=>{
     res.status(201).json({...q.rows[0],itinerario:it.rows[0]});
   }catch(e){ await c.query('ROLLBACK'); if(e.status) return res.status(e.status).json({error:e.message}); throw e; }
   finally{ c.release(); }
-});
+};
 
-router.put('/:id/status', authRequired, allowRoles('ADMIN','AGENTE'), async (req,res)=>{
+exports.put_id_status = async (req,res)=>{
   const allowed=['BORRADOR','ENVIADA','ACEPTADA','RECHAZADA','VENCIDA'];
   if(!allowed.includes(req.body.estado)) return res.status(400).json({error:'Estado inválido.'});
   const {rows}=await pool.query('UPDATE cotizacion SET estado=$1 WHERE id_cotizacion=$2 RETURNING *',[req.body.estado,req.params.id]);
   if(!rows[0]) return res.status(404).json({error:'Cotización no encontrada.'});
   await audit(req,'COTIZACION',req.params.id,'CAMBIO_ESTADO',{estado:req.body.estado});
   res.json(rows[0]);
-});
-module.exports=router;
+};

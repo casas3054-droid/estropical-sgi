@@ -1,14 +1,17 @@
 require('dotenv').config();
 const path = require('path');
 const express = require('express');
-const { pool } = require('./db');
-const { seedBase } = require('./init-db');
+const { pool } = require('./modelos/conexion');
+const { enableLiveReload } = require('./controladores/recarga');
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, '..', 'public')));
+if (process.env.DEV_LIVE_RELOAD === 'true' && process.env.NODE_ENV !== 'production') {
+  enableLiveReload(app);
+}
+app.use(express.static(path.join(__dirname, 'vistas')));
 
 app.get('/api/health', async (_req, res) => {
   try {
@@ -19,20 +22,11 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/dashboard', require('./routes/dashboard'));
-app.use('/api/clients', require('./routes/clients'));
-app.use('/api/providers', require('./routes/providers'));
-app.use('/api/services', require('./routes/services'));
-app.use('/api/quotations', require('./routes/quotations'));
-app.use('/api/reservations', require('./routes/reservations'));
-app.use('/api/payments', require('./routes/payments'));
-app.use('/api/recommendations', require('./routes/recommendations'));
-app.use('/api/reports', require('./routes/reports'));
-app.use('/api/admin', require('./routes/admin'));
+const { registrarRutas } = require('./controladores/rutas');
+registrarRutas(app);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint no encontrado.' }));
-app.get('*path', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+app.get('*path', (_req, res) => res.sendFile(path.join(__dirname, 'vistas', 'index.html')));
 
 app.use((err, _req, res, _next) => {
   console.error(err);
@@ -44,7 +38,6 @@ app.use((err, _req, res, _next) => {
 
 const port = Number(process.env.PORT || 3000);
 async function start() {
-  if (String(process.env.AUTO_INIT_DB).toLowerCase() === 'true') await seedBase();
   await pool.query('SELECT 1');
   app.listen(port, () => console.log(`Estropical SGI disponible en http://localhost:${port}`));
 }

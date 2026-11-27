@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Estropical SGI - Depurar servidor local",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/servidor.js",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ]
+}

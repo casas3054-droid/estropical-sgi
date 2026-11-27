@@ -1,61 +1,48 @@
+// Controlador principal del frontend: navegación y coordinación de las vistas.
+import { createApi } from './api.js';
+import { $, $$, esc, money, date, toast, setLoading, badge, openModal, closeModal } from './componentes.js';
+
 const state = {
   token: localStorage.getItem('estropical_token') || '',
   user: JSON.parse(localStorage.getItem('estropical_user') || 'null'),
-  page: 'dashboard',
+  page: sessionStorage.getItem('estropical_active_page') || 'dashboard',
 };
 
-const $ = (s, root=document) => root.querySelector(s);
-const $$ = (s, root=document) => [...root.querySelectorAll(s)];
-const esc = (v='') => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-const money = v => new Intl.NumberFormat('es-BO',{style:'currency',currency:'BOB',maximumFractionDigits:2}).format(Number(v||0));
-const date = v => v ? new Intl.DateTimeFormat('es-BO',{dateStyle:'medium'}).format(new Date(v)) : '—';
-
-function toast(message, error=false){
-  const el=$('#toast'); el.textContent=message; el.className=`toast show${error?' error':''}`;
-  clearTimeout(window.__toast); window.__toast=setTimeout(()=>el.className='toast',3200);
-}
-async function api(url, options={}){
-  const headers={'Content-Type':'application/json', ...(options.headers||{})};
-  if(state.token) headers.Authorization=`Bearer ${state.token}`;
-  const res=await fetch(url,{...options,headers});
-  if(res.status===401){ logout(false); throw new Error('La sesión expiró.'); }
-  const type=res.headers.get('content-type')||'';
-  const data=type.includes('application/json')?await res.json():await res.text();
-  if(!res.ok) throw new Error(data?.error||'No se pudo completar la operación.');
-  return data;
-}
-function setLoading(text='Cargando…'){ $('#content').innerHTML=`<div class="page"><div class="empty">${esc(text)}</div></div>`; }
-function badge(value){
-  const v=String(value||'').toUpperCase();
-  const cls=['PAGADO','CONFIRMADA','ACTIVO','ACEPTADA','FINALIZADA'].includes(v)?'ok':['PENDIENTE','ENVIADA','BORRADOR','SIN REGISTRO'].includes(v)?'warn':['CANCELADA','ANULADO','RECHAZADA','BLOQUEADO','INACTIVO'].includes(v)?'bad':'';
-  return `<span class="badge ${cls}">${esc(v||'—')}</span>`;
-}
-function openModal(title, html){ $('#modalTitle').textContent=title; $('#modalBody').innerHTML=html; $('#modal').showModal(); }
-function closeModal(){ $('#modal').close(); $('#modalBody').innerHTML=''; }
+const api = createApi(() => state.token, () => logout(false));
 
 const navItems=[
   ['dashboard','Inicio'],['clients','Clientes'],['services','Servicios'],['quotations','Cotizaciones'],['reservations','Reservas'],['payments','Pagos'],['recommendations','Recomendaciones'],['reports','Reportes'],['admin','Administración']
 ];
+// Iconos del menú: los símbolos SVG están definidos en vistas/index.html.
+const navIcons = {dashboard:'home',clients:'users',services:'briefcase',quotations:'file',
+  reservations:'calendar',payments:'wallet',recommendations:'sparkle',reports:'chart',admin:'shield'};
+const svgIcon = name => `<svg class="ui-icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+
 function renderNav(){
   const hidden=state.user?.rol==='CLIENTE'?new Set(['reports','admin']):new Set(state.user?.rol==='AGENTE'?['admin']:[]);
-  $('#mainNav').innerHTML=navItems.filter(([id])=>!hidden.has(id)).map(([id,label])=>`<button class="nav-btn ${state.page===id?'active':''}" data-page="${id}">${label}</button>`).join('');
+  if(hidden.has(state.page)) { state.page='dashboard'; sessionStorage.setItem('estropical_active_page','dashboard'); }
+  $('#mainNav').innerHTML=navItems.filter(([id])=>!hidden.has(id)).map(([id,label])=>
+    `<button type="button" class="nav-btn ${state.page===id?'active':''}" data-page="${id}" ${state.page===id?'aria-current="page"':''}>${svgIcon(navIcons[id])}<span>${label}</span></button>`).join('');
   $$('.nav-btn').forEach(b=>b.onclick=()=>navigate(b.dataset.page));
 }
 function setPageMeta(title,subtitle){ $('#pageTitle').textContent=title; $('#pageSubtitle').textContent=subtitle; }
 function navigate(page){
-  state.page=page; renderNav(); document.querySelector('.sidebar')?.classList.remove('open');
+  state.page=page; sessionStorage.setItem('estropical_active_page', page); renderNav(); closeMobileMenu();
   const loaders={dashboard:loadDashboard,clients:loadClients,services:loadServices,quotations:loadQuotations,reservations:loadReservations,payments:loadPayments,recommendations:loadRecommendations,reports:loadReports,admin:loadAdmin};
   (loaders[page]||loadDashboard)().catch(e=>{toast(e.message,true); $('#content').innerHTML=`<div class="page"><div class="empty">${esc(e.message)}</div></div>`;});
 }
 function bootApp(){
   if(!state.token||!state.user){ $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden'); return; }
   $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');
-  $('#userName').textContent=state.user.nombre; $('#userRole').textContent=state.user.rol;
+  $('#userName').textContent=state.user.nombre;
+  $('#userRole').textContent=state.user.rol;
+  $('#userRoleTop').textContent=state.user.rol==='ADMIN'?'Administrador':state.user.rol==='AGENTE'?'Agente de viajes':'Cliente';
+  $('#userAvatar').textContent=state.user.nombre?.trim().slice(0,1).toUpperCase() || 'U';
   renderNav(); navigate(state.page);
 }
 function logout(show=true){
   state.token='';state.user=null;localStorage.removeItem('estropical_token');localStorage.removeItem('estropical_user');
-  $('#appView').classList.add('hidden');$('#loginView').classList.remove('hidden'); if(show)toast('Sesión cerrada.');
+  $('#appView').classList.add('hidden');$('#loginView').classList.remove('hidden');closeMobileMenu();sessionStorage.removeItem('estropical_active_page');if(show)toast('Sesión cerrada.');
 }
 
 $('#loginForm').addEventListener('submit',async e=>{
@@ -66,26 +53,104 @@ $('#loginForm').addEventListener('submit',async e=>{
     bootApp();
   }catch(err){toast(err.message,true);}
 });
-$('#logoutBtn').onclick=()=>logout(); $('#modalClose').onclick=closeModal; $('#menuToggle').onclick=()=>$('.sidebar').classList.toggle('open');
+$('#logoutBtn').onclick=()=>logout();
+$('#modalClose').onclick=closeModal;
+// Menú móvil con fondo y tecla Escape.
+function closeMobileMenu(){ $('.sidebar').classList.remove('open'); $('#mobileBackdrop').classList.remove('open'); $('#menuToggle').setAttribute('aria-expanded','false'); }
+$('#menuToggle').onclick=()=>{
+  const expanded=!$('.sidebar').classList.contains('open');
+  $('.sidebar').classList.toggle('open',expanded);
+  $('#mobileBackdrop').classList.toggle('open',expanded);
+  $('#menuToggle').setAttribute('aria-expanded',String(expanded));
+};
+$('#mobileBackdrop').onclick=closeMobileMenu;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileMenu();});
 
+// Interacciones visuales: no modifican la base de datos.
+const themeValue=localStorage.getItem('estropical_theme');
+document.body.dataset.theme=themeValue==='dark'?'dark':'light';
+function renderThemeButton(){
+  const dark=document.body.dataset.theme==='dark';
+  $('#themeToggle').innerHTML=svgIcon(dark?'sun':'moon');
+  $('#themeToggle').setAttribute('aria-pressed',String(dark));
+  $('#themeToggle').title=dark?'Activar modo claro':'Activar modo oscuro';
+}
+renderThemeButton();
+$('#themeToggle').onclick=()=>{
+  const next=document.body.dataset.theme==='dark'?'light':'dark';
+  document.body.dataset.theme=next;
+  localStorage.setItem('estropical_theme',next);
+  renderThemeButton();
+};
+$('#refreshView').onclick=()=>{ if(state.user)navigate(state.page); };
+$('#passwordToggle').onclick=()=>{
+  const input=$('#loginPassword');
+  const visible=input.type==='password';
+  input.type=visible?'text':'password';
+  $('#passwordToggle').setAttribute('aria-pressed',String(visible));
+  $('#passwordToggle').setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');
+};
+$$('[data-demo-email]').forEach(btn=>btn.onclick=()=>{
+  $('#loginEmail').value=btn.dataset.demoEmail;
+  $$('.demo-profile').forEach(b=>b.classList.toggle('selected',b===btn));
+  $('#loginPassword').focus();
+});
+
+// Dashboard: los indicadores y las reservas proceden de la API real.
 async function loadDashboard(){
-  setPageMeta('Panel principal','Resumen operativo del sistema'); setLoading();
+  setPageMeta('Panel principal','Tu centro de control de viajes');
+  setLoading();
   const d=await api('/api/dashboard');
+  const isClient=state.user.rol==='CLIENTE';
+  const firstName=(state.user.nombre || 'equipo').trim().split(/\s+/)[0];
+  const quick=isClient
+    ?[['services','Explorar servicios'],['reservations','Mis reservas'],['recommendations','Ver recomendaciones']]
+    :[['clients','Gestionar clientes'],['quotations','Ver cotizaciones'],['reservations','Ver reservas']];
+  const metrics=[
+    ['Reservas pendientes',d.stats.reservasPendientes,'calendar','ocean'],
+    ['Pagos por verificar',d.stats.pagosPorVerificar,'wallet','coral'],
+    ['Clientes activos',d.stats.clientesActivos,'users','lime'],
+    ['Alertas de operación',d.stats.alertas,'shield','gold']
+  ];
   $('#content').innerHTML=`<div class="page">
-    <div class="stats">
-      <div class="stat-card"><span>Reservas pendientes</span><strong>${d.stats.reservasPendientes}</strong></div>
-      <div class="stat-card"><span>Pagos por verificar</span><strong>${d.stats.pagosPorVerificar}</strong></div>
-      <div class="stat-card"><span>Clientes activos</span><strong>${d.stats.clientesActivos}</strong></div>
-      <div class="stat-card"><span>Alertas</span><strong>${d.stats.alertas}</strong></div>
+    <section class="welcome-hero" aria-label="Bienvenida">
+      <div class="hero-copy">
+        <span class="hero-kicker">${svgIcon('sparkle')} TU ESPACIO ESTROPICAL</span>
+        <h3>¡Bienvenido, ${esc(firstName)}! 👋</h3>
+        <p>${isClient?'Tu experiencia de viaje comienza aquí. Consulta servicios, reservas y recomendaciones.':'Todo tu trabajo, en un solo lugar. Revisa la operación y continúa atendiendo a tus viajeros.'}</p>
+        <div class="hero-actions">
+          ${quick.map(([page,label],idx)=>`<button type="button" class="btn ${idx===0?'hero-primary':'hero-outline'}" data-quick="${page}">${esc(label)}${svgIcon('arrow')}</button>`).join('')}
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true"><div class="hero-orbit"></div><div class="hero-circle">${svgIcon('plane')}</div></div>
+    </section>
+    <div class="stats" aria-label="Indicadores operativos">
+      ${metrics.map(([label,value,ico,color])=>`<section class="stat-card stat-${color}"><div class="stat-icon">${svgIcon(ico)}</div><span>${label}</span><strong>${Number(value||0).toLocaleString('es-BO')}</strong></section>`).join('')}
     </div>
     <div class="dashboard-grid">
-      <section class="panel"><h4>Reservas recientes</h4>${reservationTable(d.recentReservations,false)}</section>
-      <aside class="panel amber"><h4>Recomendaciones</h4>${d.recommendations.length?`<ul class="recommend-list">${d.recommendations.map(r=>`<li>${esc(r.destino||r.nombre)} — ${esc(r.nombre)} <small>(${Number(r.puntaje||0).toFixed(0)}%)</small></li>`).join('')}</ul>`:'<div class="muted">Aún no hay recomendaciones generadas.</div>'}</aside>
+      <section class="panel">
+        <div class="panel-title-row"><h4>Reservas recientes</h4><span class="panel-hint">Información actualizada</span></div>
+        ${reservationTable(d.recentReservations,false)}
+      </section>
+      <aside class="panel amber">
+        <div class="panel-title-row"><h4>${svgIcon('sparkle')} Destinos recomendados</h4></div>
+        ${d.recommendations.length
+          ? `<ul class="recommend-list">${d.recommendations.map(r=>`<li>${svgIcon('pin')} ${esc(r.destino||r.nombre)} · ${esc(r.nombre)} <small>${Number(r.puntaje||0).toFixed(0)}%</small></li>`).join('')}</ul>`
+          : '<div class="muted">Todavía no hay recomendaciones generadas.</div>'}
+        <button type="button" class="btn secondary full" data-quick="recommendations" style="margin-top:10px">Explorar recomendaciones ${svgIcon('arrow')}</button>
+      </aside>
     </div>
-    <div class="search-row"><input id="globalSearch" placeholder="Buscar cliente, reserva o servicio…"><button class="btn secondary" id="globalSearchBtn">Buscar</button></div>
-    <div id="globalResults"></div>
+    <section class="dashboard-search">
+      <h4>${svgIcon('search')} Búsqueda rápida</h4>
+      <p>Encuentra clientes, reservas o servicios del catálogo.</p>
+      <div class="search-row"><input id="globalSearch" aria-label="Buscar cliente, reserva o servicio" placeholder="Ej.: Bolivia, cliente o código de reserva…"><button class="btn primary" id="globalSearchBtn" type="button">Buscar ${svgIcon('arrow')}</button></div>
+      <div id="globalResults" role="status" aria-live="polite"></div>
+    </section>
+    <p class="dashboard-footer">Estropical SGI · Conectado a tu servidor local</p>
   </div>`;
-  $('#globalSearchBtn').onclick=runGlobalSearch; $('#globalSearch').onkeydown=e=>{if(e.key==='Enter')runGlobalSearch();};
+  $('#globalSearchBtn').onclick=()=>runGlobalSearch().catch(err=>toast(err.message,true));
+  $('#globalSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runGlobalSearch().catch(err=>toast(err.message,true));}};
+  $$('[data-quick]').forEach(btn=>btn.onclick=()=>navigate(btn.dataset.quick));
 }
 async function runGlobalSearch(){
   const q=$('#globalSearch').value.trim(); if(!q)return;

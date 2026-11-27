@@ -1,217 +1,92 @@
-# Sistema de Gestión Integral — estropical.com
+# Estropical SGI — MVC simplificado en español
 
-MVP académico del **Sistema de Gestión Integral para estropical.com**. Implementa el flujo definido en el Capítulo III: autenticación y roles, clientes y preferencias, proveedores y servicios turísticos, cotizaciones y detalle, itinerarios, reservas, pagos, recomendaciones, reportes y auditoría.
-
-## Arquitectura elegida
-
-- **Frontend:** HTML5 + CSS3 + JavaScript (SPA ligera, sin framework externo).
-- **Backend:** Node.js + Express, API REST.
-- **Base de datos:** PostgreSQL.
-- **Seguridad:** JWT, hash bcrypt, RBAC y bitácora de auditoría.
-- **Estructura:** presentación → API/controladores → lógica → PostgreSQL.
-
-El mismo servidor Express publica el frontend y la API. Esto simplifica la ejecución local y evita configurar CORS entre dos servidores.
-
-## Pantallas incluidas
-
-1. Inicio / panel principal.
-2. Clientes y preferencias.
-3. Servicios turísticos y proveedores.
-4. Cotizaciones + detalle + itinerario.
-5. Reservas.
-6. Pagos.
-7. Recomendaciones.
-8. Reportes y exportación CSV.
-9. Administración de usuarios y auditoría.
-
-El seed inicial crea datos de demostración para que el panel muestre **248 clientes activos, 12 reservas pendientes, 5 pagos pendientes y 3 alertas**, reproduciendo el bosquejo del proyecto.
-
-## Opción A — ejecutar con Docker Desktop (más sencilla)
-
-Requisitos: Docker Desktop.
-
-Desde esta carpeta:
-
-```powershell
-docker compose up --build
-```
-
-Luego abrir:
-
-```text
-http://localhost:3000
-```
-
-La primera ejecución crea las tablas y carga los datos de demostración automáticamente.
-
-Para detener:
-
-```powershell
-docker compose down
-```
-
-Para borrar también la base de datos de demostración y empezar desde cero:
-
-```powershell
-docker compose down -v
-```
-
-## Opción B — PostgreSQL + Node.js instalados en Windows
-
-Requisitos:
-
-- Node.js 20 o superior.
-- PostgreSQL 15/16 o superior.
-- Opcional: pgAdmin 4.
-
-### 1. Crear la base de datos
-
-En pgAdmin:
-
-1. Conectarse al servidor PostgreSQL.
-2. Clic derecho en **Databases** → **Create** → **Database**.
-3. Nombre: `estropical_sgi`.
-
-También se incluye `db/create_database.sql`.
-
-### 2. Configurar variables
-
-En PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-notepad .env
-```
-
-Ajustar principalmente:
-
-```env
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=estropical_sgi
-DB_USER=postgres
-DB_PASSWORD=TU_CONTRASEÑA_DE_POSTGRES
-JWT_SECRET=UNA_CLAVE_LARGA_Y_ALEATORIA
-```
-
-### 3. Instalar dependencias
-
-```powershell
-npm install
-```
-
-### 4. Crear tablas y cargar datos demo
-
-```powershell
-npm run db:init
-```
-
-### 5. Iniciar el sistema
-
-```powershell
-npm start
-```
-
-Abrir `http://localhost:3000`.
-
-También puede ejecutarse `START_WINDOWS.ps1` después de crear la base de datos.
-
-## Usuarios demo
-
-| Perfil | Correo | Contraseña |
-|---|---|---|
-| Administrador | `admin@estropical.local` | `Demo1234!` |
-| Agente | `agente@estropical.local` | `Demo1234!` |
-| Cliente | `cliente@estropical.local` | `Demo1234!` |
-
-Cambiar estas credenciales antes de un despliegue real.
-
-## Flujo de prueba recomendado
-
-1. Ingresar como **Agente**.
-2. Revisar **Clientes**.
-3. Abrir **Servicios** y registrar proveedor/servicio si se desea.
-4. Crear una **Cotización** seleccionando cliente y servicios.
-5. Desde Cotizaciones, usar **Reservar** para convertirla en reserva.
-6. Entrar a **Pagos** y registrar/actualizar el estado.
-7. Entrar a **Recomendaciones**, seleccionar un cliente y generar sugerencias.
-8. Ingresar como **Administrador** para ver **Reportes** y **Auditoría**.
-
-## Relación con el modelo E-R
-
-Las tablas principales implementadas son:
-
-- `rol` — `usuario`
-- `cliente` — `preferencia`
-- `proveedor` — `servicio`
-- `cotizacion` — `cotizacion_det`
-- `cotizacion` — `itinerario`
-- `itinerario/cotizacion` — `reserva`
-- `reserva` — `pago`
-- `cliente/servicio` — `recomendacion`
-- `usuario` — `auditoria`
-
-## Comandos útiles
-
-```powershell
-npm run db:init   # crea/actualiza esquema y seed sin borrar datos existentes
-npm start         # inicia servidor normal
-npm run dev       # reinicia servidor al modificar backend
-npm test          # pruebas del motor de recomendación
-npm run check     # comprobación sintáctica
-```
-
-## Puertos
-
-- Aplicación: `3000`
-- PostgreSQL: `5432`
-
-Si alguno está ocupado, cambie `PORT` o el mapeo de puertos en `docker-compose.yml`.
-
-## Seguridad y alcance del piloto
-
-- El sistema **registra estados de pago**, pero no procesa transacciones bancarias reales.
-- El usuario cliente solo consulta su información vinculada.
-- Administrador y agente operan según RBAC.
-- Los cambios críticos se almacenan en `auditoria`.
-- En producción se debe usar HTTPS, un `JWT_SECRET` fuerte, rotación de credenciales, respaldo real de PostgreSQL y configuración segura del servidor.
+Esta edición mantiene el sistema de viajes local con **Node.js, Express y PostgreSQL 17**.  
+La base de datos ya debe existir en el servidor PostgreSQL local y se administra mediante pgAdmin 4. **pgAdmin es el administrador, no el almacén de las tablas.**
 
 ## Estructura
 
-```text
+```
 estropical-sgi/
-├─ db/
-│  ├─ schema.sql
-│  └─ create_database.sql
-├─ public/
-│  ├─ index.html
-│  ├─ styles.css
-│  └─ app.js
-├─ src/
-│  ├─ middleware/auth.js
-│  ├─ routes/
-│  ├─ services/recommendation.js
-│  ├─ utils/audit.js
-│  ├─ app.js
-│  ├─ db.js
-│  └─ init-db.js
-├─ tests/
-├─ .env.example
-├─ docker-compose.yml
-├─ Dockerfile
-└─ package.json
+├── vistas/              # HTML, CSS y JavaScript del navegador
+│   ├── index.html
+│   ├── estilos.css
+│   ├── interfaz.js
+│   ├── api.js
+│   ├── componentes.js
+│   └── recarga.js
+├── controladores/       # API, endpoints, autenticación y lógica HTTP
+│   ├── rutas.js          # Todas las rutas HTTP en un solo archivo
+│   ├── seguridad.js      # JWT y control de acceso por roles
+│   ├── recarga.js        # Notificación de recarga local
+│   ├── acceso.js, inicio.js, clientes.js, proveedores.js
+│   ├── servicios.js, cotizaciones.js, reservas.js, pagos.js
+│   └── recomendaciones.js, reportes.js, administracion.js
+├── modelos/             # Conexión DB, consultas de identidad, auditoría y recomendación
+│   ├── conexion.js
+│   ├── usuarios.js
+│   ├── auditoria.js
+│   └── motor-recomendaciones.js
+├── pruebas/             # Pruebas unitarias del recomendador
+├── .vscode/             # Configuración para depurar desde VS Code
+├── servidor.js          # Arranque de Express y montaje de rutas/vistas
+├── .env.example         # Plantilla local, SIN credenciales reales
+├── .gitignore
+├── package.json
+└── README.md
 ```
 
-## Problemas comunes
+## Configuración inicial en Windows y VS Code
 
-**`password authentication failed for user postgres`**  
-La contraseña de `.env` no coincide con la configurada en PostgreSQL.
+1. Haz un **respaldo de la carpeta anterior** y una copia de seguridad de `estropical_sgi` desde pgAdmin antes de cambiar archivos.
+2. Abre **esta carpeta nueva** en VS Code. No sobrescribas el proyecto anterior hasta validar los módulos.
+3. Copia el `.env` de tu proyecto anterior **solo a esta carpeta local** (sin subirlo a GitHub). Si no tienes `.env`, ejecuta `Copy-Item .env.example .env` y configura `DB_PASSWORD` y `JWT_SECRET`.
+4. Confirma que PostgreSQL local está iniciado y que `estropical_sgi` contiene las tablas.
+5. En terminal PowerShell, ejecuta:
 
-**`database estropical_sgi does not exist`**  
-Crear primero la base desde pgAdmin o ejecutar `db/create_database.sql` conectado a `postgres`.
+```powershell
+npm.cmd install
+npm.cmd run check
+npm.cmd test
+npm.cmd run dev
+```
 
-**`ECONNREFUSED 127.0.0.1:5432`**  
-El servicio PostgreSQL no está iniciado o usa otro puerto.
+6. Abre http://localhost:3000/api/health: debe aparecer `"ok":true` y `"database":true`.
+7. Abre http://localhost:3000. Prueba accesos, clientes, cotizaciones, reservas, pagos, recomendaciones y administración.
 
-**Puerto 3000 ocupado**  
-Cambiar `PORT=3001` en `.env` y abrir `http://localhost:3001`.
+**No ejecutes `npm run db:init`**: fue retirado para preservar tus 10 registros de prueba en PostgreSQL. Tampoco hace falta Docker.
+
+## ¿Dónde modifico cada cosa?
+
+| Necesidad | Archivo | 
+|---|---|
+| Diseño/colores | `vistas/estilos.css` |
+| Estructura del login y panel | `vistas/index.html` |
+| Pantallas y formularios dinámicos | `vistas/interfaz.js` |
+| Llamadas HTTP del navegador | `vistas/api.js` |
+| Utilidades de presentación | `vistas/componentes.js` |
+| API y endpoints | `controladores/rutas.js` |
+| Lógica de clientes | `controladores/clientes.js` |
+| Lógica de cotizaciones | `controladores/cotizaciones.js` |
+| Autenticación/autorización | `controladores/acceso.js`, `controladores/seguridad.js` |
+| Conexión a PostgreSQL | `modelos/conexion.js` y `.env` |
+| Consultas de usuarios | `modelos/usuarios.js` |
+| Auditoría | `modelos/auditoria.js` |
+| Recomendador | `modelos/motor-recomendaciones.js` |
+
+## Sobre MVC
+
+Esta es una **organización MVC simplificada**, sin renombrar los endpoints (`/api/clients`, `/api/auth` etc.) ni cambiar la base. El frontend se encuentra agrupado en `vistas`. La lógica HTTP y los permisos están en `controladores`. La conexión PostgreSQL, autenticación del modelo y servicios de datos reutilizables están en `modelos`.
+
+**Nota técnica:** algunas consultas SQL de la versión inicial aún permanecen en controladores. La reorganización no cambia sus reglas de negocio; una futura mejora será extraer esas consultas a los modelos para alcanzar un MVC más estricto.
+
+## Respaldo de la base de datos
+
+No se incluye la carpeta `db/`: **no elimina tablas existentes**. Al no incluir `schema.sql`, se requiere un respaldo/exportación de esquema independiente si deseas instalar este proyecto en otra computadora. En pgAdmin puedes hacer un Backup del esquema y datos.
+
+## Problemas frecuentes
+
+- `password authentication failed`: revisar `.env` y la contraseña del servidor PostgreSQL (no necesariamente la contraseña maestra de pgAdmin).
+- `ECONNREFUSED` puerto 5432: iniciar el servicio PostgreSQL o verificar el puerto en pgAdmin.
+- `relation ... does not exist`: este proyecto ya no crea tablas; restaurar o importar un esquema de base de datos válido.
+- `Cannot find module`: ejecutar `npm.cmd install` desde la carpeta raíz de esta versión.
+- Para conservar cambios locales no presentes en la versión anterior, comparar y migrar manualmente antes de sustituir.

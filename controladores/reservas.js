@@ -1,11 +1,10 @@
-const express=require('express');
+// Controlador MVC: reglas HTTP, validaciones y respuestas del módulo reservations.
 const crypto=require('crypto');
-const {pool}=require('../db');
-const {authRequired,allowRoles}=require('../middleware/auth');
-const {audit}=require('../utils/audit');
-const router=express.Router();
+const {pool}=require('../modelos/conexion');
+const {authRequired,allowRoles}=require('./seguridad');
+const {audit}=require('../modelos/auditoria');
 
-router.get('/',authRequired,async(req,res)=>{
+exports.get_root = async(req,res)=>{
   if(req.user.rol==='CLIENTE' && !req.user.id_cliente) return res.json([]);
   const params=[]; let where='';
   if(req.user.rol==='CLIENTE'){params.push(req.user.id_cliente);where='WHERE r.id_cliente=$1';}
@@ -14,9 +13,9 @@ router.get('/',authRequired,async(req,res)=>{
     FROM reserva r JOIN cliente c USING(id_cliente) LEFT JOIN cotizacion q USING(id_cotizacion)
     ${where} ORDER BY r.fecha_reserva DESC LIMIT 150`,params);
   res.json(rows);
-});
+};
 
-router.post('/from-quotation/:id',authRequired,allowRoles('ADMIN','AGENTE'),async(req,res)=>{
+exports.post_from_quotation_id = async(req,res)=>{
   const c=await pool.connect();
   try{
     await c.query('BEGIN');
@@ -32,14 +31,13 @@ router.post('/from-quotation/:id',authRequired,allowRoles('ADMIN','AGENTE'),asyn
     await audit(req,'RESERVA',r.rows[0].id_reserva,'CREAR',{codigo:code,cotizacion:q.id_cotizacion});
     res.status(201).json(r.rows[0]);
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
-});
+};
 
-router.put('/:id/status',authRequired,allowRoles('ADMIN','AGENTE'),async(req,res)=>{
+exports.put_id_status = async(req,res)=>{
   const allowed=['PENDIENTE','CONFIRMADA','CANCELADA','FINALIZADA'];
   if(!allowed.includes(req.body.estado)) return res.status(400).json({error:'Estado inválido.'});
   const {rows}=await pool.query('UPDATE reserva SET estado=$1 WHERE id_reserva=$2 RETURNING *',[req.body.estado,req.params.id]);
   if(!rows[0]) return res.status(404).json({error:'Reserva no encontrada.'});
   await audit(req,'RESERVA',req.params.id,'CAMBIO_ESTADO',{estado:req.body.estado});
   res.json(rows[0]);
-});
-module.exports=router;
+};

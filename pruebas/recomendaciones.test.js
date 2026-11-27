@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { scoreService } = require('../src/services/recommendation');
+const { scoreService } = require('../modelos/motor-recomendaciones');
 
 test('prioriza destino y presupuesto compatibles', () => {
   const result = scoreService(

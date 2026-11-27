@@ -1,11 +1,10 @@
-const express=require('express');
-const {pool}=require('../db');
-const {authRequired,allowRoles}=require('../middleware/auth');
-const {audit}=require('../utils/audit');
-const {scoreService}=require('../services/recommendation');
-const router=express.Router();
+// Controlador MVC: reglas HTTP, validaciones y respuestas del módulo recommendations.
+const {pool}=require('../modelos/conexion');
+const {authRequired,allowRoles}=require('./seguridad');
+const {audit}=require('../modelos/auditoria');
+const {scoreService}=require('../modelos/motor-recomendaciones');
 
-router.get('/',authRequired,async(req,res)=>{
+exports.get_root = async(req,res)=>{
   if(req.user.rol==='CLIENTE' && !req.user.id_cliente) return res.json([]);
   const requested=Number(req.query.id_cliente||0);
   const clientId=req.user.rol==='CLIENTE'?req.user.id_cliente:requested||null;
@@ -13,9 +12,9 @@ router.get('/',authRequired,async(req,res)=>{
   if(clientId){params.push(clientId);where='WHERE rec.id_cliente=$1';}
   const {rows}=await pool.query(`SELECT rec.*,c.nombre AS cliente,s.nombre AS servicio,s.tipo,s.destino,s.precio_base FROM recomendacion rec JOIN cliente c USING(id_cliente) JOIN servicio s USING(id_servicio) ${where} ORDER BY rec.fecha DESC,rec.puntaje DESC LIMIT 100`,params);
   res.json(rows);
-});
+};
 
-router.post('/generate/:clientId',authRequired,allowRoles('ADMIN','AGENTE'),async(req,res)=>{
+exports.post_generate_clientId = async(req,res)=>{
   const id=Number(req.params.clientId);
   const pref=(await pool.query('SELECT * FROM preferencia WHERE id_cliente=$1',[id])).rows[0]||{};
   const services=(await pool.query("SELECT * FROM servicio WHERE estado='ACTIVO' ORDER BY id_servicio")).rows;
@@ -32,5 +31,4 @@ router.post('/generate/:clientId',authRequired,allowRoles('ADMIN','AGENTE'),asyn
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
   await audit(req,'RECOMENDACION',id,'GENERAR',{cantidad:scored.length});
   res.status(201).json(scored.map(s=>({id_servicio:s.id_servicio,servicio:s.nombre,destino:s.destino,puntaje:s.score,motivo:s.reason})));
-});
-module.exports=router;
+};
