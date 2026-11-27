@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict k4pq5BTz6OfMiCQCEarmgQSryBUV4XcF9pnge5O11MKffAxbF4HZP2IZ70UBmd8
+\restrict HGxSmpDckrKXaxhjzd48ndm14VWOPH92Y60XcSOodlWtHbJnCi0TpZvLajJlBTc
 
 -- Dumped from database version 17.10
 -- Dumped by pg_dump version 17.10
@@ -1252,5 +1252,5 @@ ALTER TABLE ONLY public.usuario
 -- PostgreSQL database dump complete
 --
 
-\unrestrict k4pq5BTz6OfMiCQCEarmgQSryBUV4XcF9pnge5O11MKffAxbF4HZP2IZ70UBmd8
+\unrestrict HGxSmpDckrKXaxhjzd48ndm14VWOPH92Y60XcSOodlWtHbJnCi0TpZvLajJlBTc
 
